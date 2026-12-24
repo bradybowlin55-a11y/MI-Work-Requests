@@ -1,0 +1,2210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Mechanical Integrity Work Request</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <!-- Optional online PDF helpers; app works fully offline via pure-JS PDF 1.4 generator -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js" defer></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/pdf-lib/1.17.1/pdf-lib.min.js" defer></script>
+  <style>
+    :root {
+      --cf-green: #004d3c;
+      --cf-green-hover: #003a2d;
+      --cf-navy: #002d62;
+      --bg-page: #002d62;
+      --ink: #0f172a;
+      --muted: #475569;
+      --border: #cbd5e1;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      background-color: var(--bg-page);
+      color: var(--ink);
+      font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+      min-height: 100vh;
+    }
+
+    /* Hide print container on screen */
+    #printMount {
+      display: none;
+    }
+
+    /* Status badge indicator */
+    .save-badge.warn {
+      background-color: #fef3c7;
+      color: #92400e;
+      border-color: #fcd34d;
+    }
+
+    /* Smooth tab styling */
+    .tab-btn {
+      transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+    }
+    .tab-btn.active {
+      background-color: #ffffff;
+      color: var(--cf-green);
+      border-color: var(--cf-green);
+      box-shadow: 0 1px 2px rgba(15, 23, 42, 0.08);
+    }
+
+    /* Markup canvas touch support */
+    #markupCanvas {
+      touch-action: none;
+      cursor: crosshair;
+      max-width: 100%;
+      height: auto;
+      display: block;
+    }
+
+    /* Prevent native date inputs from overflowing cards on iOS Safari / mobile */
+    input[type="date"] {
+      width: 100%;
+      max-width: 100%;
+      min-width: 0;
+      box-sizing: border-box;
+      -webkit-appearance: none;
+      appearance: none;
+    }
+    input[type="date"]::-webkit-date-and-time-value {
+      text-align: left;
+      min-height: 1.25em;
+    }
+
+    /* Printable Document Styles (shared between Print Preview Modal and @media print) */
+    .mi-doc-page {
+      background: #ffffff;
+      color: #0f172a;
+      width: 100%;
+      max-width: 8.5in;
+      margin: 0 auto 1.25rem auto;
+      padding: 0.45in;
+      box-sizing: border-box;
+      border: 1px solid #cbd5e1;
+      border-radius: 0.25rem;
+      font-family: 'Inter', Arial, sans-serif;
+      font-size: 9.5pt;
+      line-height: 1.35;
+      position: relative;
+    }
+
+    .mi-doc-page-1 {
+      display: flex;
+      flex-direction: column;
+      min-height: 10in;
+    }
+
+    .mi-doc-header {
+      border-bottom: 3px solid #004684;
+      padding-bottom: 8px;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-end;
+      gap: 12px;
+    }
+
+    .mi-doc-section {
+      border: 1px solid #cbd5e1;
+      border-radius: 0;
+      margin-bottom: 12px;
+      overflow: hidden;
+    }
+
+    .mi-doc-section-title {
+      background: #004684;
+      border-bottom: none;
+      padding: 5px 10px;
+      font-size: 8.5pt;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: #ffffff;
+    }
+
+    .mi-summary-table {
+      width: 100%;
+      border-collapse: collapse;
+      font-size: 8.75pt;
+    }
+    .mi-summary-table td {
+      border: 1px solid #cbd5e1;
+      padding: 5px 8px;
+      vertical-align: middle;
+    }
+    .mi-summary-table .lbl {
+      background: #f8fafc;
+      font-weight: 700;
+      color: #334155;
+      width: 19%;
+      white-space: nowrap;
+    }
+    .mi-summary-table .val {
+      color: #0f172a;
+      width: 31%;
+    }
+    .mi-priority-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 3px;
+      font-size: 8pt;
+      font-weight: 700;
+      border: 1px solid #fcd34d;
+      background: #fef3c7;
+      color: #92400e;
+    }
+    .mi-priority-pill.hotlist {
+      border-color: #fca5a5;
+      background: #fee2e2;
+      color: #991b1b;
+    }
+    .mi-priority-pill.routine {
+      border-color: #a7f3d0;
+      background: #ecfdf5;
+      color: #065f46;
+    }
+
+    .mi-photo-grid {
+      display: grid;
+      grid-template-columns: repeat(2, 1fr);
+      gap: 12px;
+    }
+
+    .mi-photo-card {
+      border: 1px solid #cbd5e1;
+      border-radius: 0;
+      padding: 8px;
+      background: #ffffff;
+      break-inside: avoid;
+      page-break-inside: avoid;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .mi-photo-card img {
+      width: 100%;
+      height: auto;
+      max-height: 3.1in;
+      object-fit: contain;
+      display: block;
+      background: #ffffff;
+      margin: 0 auto 6px auto;
+    }
+
+    .page-break {
+      page-break-before: always;
+      break-before: page;
+    }
+
+    @media print {
+      @page {
+        size: letter portrait;
+        margin: 0.35in;
+      }
+      html, body {
+        background: #ffffff !important;
+        margin: 0 !important;
+        padding: 0 !important;
+      }
+      #appRoot,
+      .modal-overlay,
+      #toastContainer {
+        display: none !important;
+      }
+      #printMount {
+        display: block !important;
+      }
+      .mi-doc-page {
+        border: none !important;
+        border-radius: 0 !important;
+        box-shadow: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        max-width: none !important;
+        width: 100% !important;
+      }
+      .mi-doc-page-1 {
+        min-height: 10.1in;
+      }
+    }
+  </style>
+</head>
+<body class="bg-[#002d62] text-slate-900 min-h-screen">
+
+  <!-- Main Application Shell -->
+  <div id="appRoot" class="min-h-screen flex flex-col">
+
+    <!-- Top Header (Clean, NO CF logo) -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-sm">
+      <div class="max-w-7xl mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+        <div class="min-w-0">
+          <h1 class="text-lg sm:text-xl font-extrabold text-slate-900 tracking-tight truncate">
+            Mechanical Integrity Work Request
+          </h1>
+          <p class="text-xs text-slate-500 font-medium">
+            Fixed Equipment Inspection Field Planning Tool
+          </p>
+        </div>
+
+        <div class="flex items-center gap-2 sm:gap-3 flex-wrap">
+          <!-- Offline Save Status Pill -->
+          <span id="saveStatusBadge" class="save-badge inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium bg-emerald-50 text-emerald-800 border border-emerald-200">
+            <span class="w-2 h-2 rounded-full bg-emerald-500"></span>
+            <span id="saveStatusText">Ready</span>
+          </span>
+
+          <!-- Batch Queue Header Button -->
+          <button
+            type="button"
+            id="btnOpenQueue"
+            class="inline-flex items-center gap-2 px-3.5 py-2 rounded-lg text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white shadow-sm transition cursor-pointer"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h10"/>
+            </svg>
+            <span>Batch Queue</span>
+            <span id="queueCountBadge" class="inline-flex items-center justify-center min-w-[20px] h-5 px-1.5 rounded-full text-xs font-bold bg-emerald-400 text-slate-950">0</span>
+          </button>
+        </div>
+      </div>
+
+      <!-- 3-Tab Navigation Bar -->
+      <div class="bg-slate-100 border-t border-slate-200">
+        <div class="max-w-7xl mx-auto px-2 sm:px-6 flex gap-1 sm:gap-2 pt-2">
+          <button
+            type="button"
+            data-tab="planning"
+            class="tab-btn active flex-1 sm:flex-none px-1.5 sm:px-4 py-2 text-[11px] sm:text-sm font-semibold rounded-t-lg border border-b-0 border-slate-300 text-slate-700 text-center truncate cursor-pointer"
+          >
+            1. Planning Form
+          </button>
+          <button
+            type="button"
+            data-tab="photos"
+            class="tab-btn flex-1 sm:flex-none px-1.5 sm:px-4 py-2 text-[11px] sm:text-sm font-semibold rounded-t-lg border border-b-0 border-transparent text-slate-600 hover:text-slate-900 text-center truncate cursor-pointer"
+          >
+            2. Photos (<span id="tabPhotoCount">0</span>)
+          </button>
+          <button
+            type="button"
+            data-tab="docs"
+            class="tab-btn flex-1 sm:flex-none px-1.5 sm:px-4 py-2 text-[11px] sm:text-sm font-semibold rounded-t-lg border border-b-0 border-transparent text-slate-600 hover:text-slate-900 text-center truncate cursor-pointer"
+          >
+            3. Docs (<span id="tabDocCount">0</span>)
+          </button>
+        </div>
+      </div>
+    </header>
+
+    <!-- Main Workspace -->
+    <main class="max-w-7xl w-full mx-auto px-4 sm:px-6 py-5 flex-1">
+
+      <!-- Active Editing Banner (shown when editing a loaded queue item) -->
+      <div id="editingBanner" class="hidden mb-4 px-4 py-2.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-sm flex flex-wrap items-center justify-between gap-2">
+        <span>
+          <strong>Editing queued item:</strong> <span id="editingBannerLabel"></span>
+        </span>
+        <button type="button" id="btnCancelEditQueue" class="text-xs font-semibold underline hover:text-amber-700 cursor-pointer">
+          Stop Editing (Create New)
+        </button>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+
+        <!-- Left / Center Tabbed Content -->
+        <div class="lg:col-span-9 space-y-5">
+
+          <!-- TAB 1: PLANNING FORM -->
+          <section id="tabPanelPlanning" class="space-y-5">
+
+            <!-- Section 1: Asset & Work Request Info -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+              <div class="bg-slate-50 border-b border-slate-200 px-5 py-3 flex items-center justify-between">
+                <h2 class="text-sm font-bold text-slate-800 uppercase tracking-wide">1. Asset &amp; Request Identification</h2>
+                <span class="text-xs text-slate-500">Auto-saves offline</span>
+              </div>
+              <div class="p-5 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+                <div>
+                  <label for="fWorkOrder" class="block text-xs font-semibold text-slate-700 mb-1">Work Order / Req #</label>
+                  <input id="fWorkOrder" type="text" placeholder="e.g. WO-2026-4812" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#004d3c] focus:border-[#004d3c]">
+                </div>
+                <div>
+                  <label for="fEquipmentTag" class="block text-xs font-semibold text-slate-700 mb-1">Equipment Tag *</label>
+                  <input id="fEquipmentTag" type="text" placeholder="e.g. V-104 / E-202" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#004d3c] focus:border-[#004d3c]">
+                </div>
+                <div>
+                  <label for="fEquipmentDesc" class="block text-xs font-semibold text-slate-700 mb-1">Equipment Description <span class="text-slate-400 font-normal">(optional)</span></label>
+                  <input id="fEquipmentDesc" type="text" placeholder="e.g. High Pressure Separator" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#004d3c] focus:border-[#004d3c]">
+                </div>
+                <div>
+                  <label for="fUnit" class="block text-xs font-semibold text-slate-700 mb-1">Unit / Area</label>
+                  <input id="fUnit" type="text" placeholder="e.g. Ammonia 2 / Reformer" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#004d3c] focus:border-[#004d3c]">
+                </div>
+                <div>
+                  <label for="fAssetType" class="block text-xs font-semibold text-slate-700 mb-1">Asset Type (Auto-Fill Matrix)</label>
+                  <select id="fAssetType" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#004d3c] focus:border-[#004d3c]">
+                    <option value="">-- Select Asset Type --</option>
+                    <option value="Pressure Vessel">Pressure Vessel</option>
+                    <option value="Piping">Piping</option>
+                    <option value="Storage Tank">Storage Tank</option>
+                    <option value="Heat Exchanger">Heat Exchanger</option>
+                    <option value="PSV">PSV</option>
+                    <option value="Critical Check Valve">Critical Check Valve</option>
+                  </select>
+                </div>
+                <div>
+                  <label for="fPriority" class="block text-xs font-semibold text-slate-700 mb-1">Inspection Priority</label>
+                  <select id="fPriority" class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#004d3c] focus:border-[#004d3c]">
+                    <option value="Routine">Routine</option>
+                    <option value="TA">TA (Turnaround)</option>
+                    <option value="TA Hotlist">TA Hotlist</option>
+                  </select>
+                </div>
+                <div class="min-w-0">
+                  <label for="fTargetDate" class="block text-xs font-semibold text-slate-700 mb-1">Target Completion Date</label>
+                  <input id="fTargetDate" type="date" class="block w-full min-w-0 max-w-full box-border rounded-lg border border-slate-300 px-3 py-2 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-[#004d3c] focus:border-[#004d3c]">
+                </div>
+              </div>
+            </div>
+
+            <!-- Section 2: Inspection Scope & Description -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+              <div class="bg-slate-50 border-b border-slate-200 px-5 py-3">
+                <h2 class="text-sm font-bold text-slate-800 uppercase tracking-wide">2. Scope of Work &amp; Inspection Description</h2>
+              </div>
+              <div class="p-5 space-y-4">
+                <div>
+                  <label for="fScope" class="block text-xs font-semibold text-slate-700 mb-1">Inspection Scope / Tasks &amp; Steps</label>
+                  <textarea id="fScope" rows="4" placeholder="Describe required visual, UT, MT, PT, RT, or internal inspection scope, steps, LOTO/access notes..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#004d3c] focus:border-[#004d3c]"></textarea>
+                </div>
+              </div>
+            </div>
+
+            <!-- Section 3: Inspection Specific Tasks & NDE Scope -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+              <div class="bg-slate-50 border-b border-slate-200 px-5 py-3 flex items-center justify-between flex-wrap gap-2">
+                <h2 class="text-sm font-bold text-slate-800 uppercase tracking-wide">3. Inspection Specific Tasks &amp; NDE Scope</h2>
+                <span class="text-xs text-slate-500">Auto-synced when Asset Type is selected</span>
+              </div>
+              <div class="p-5 space-y-4">
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-5 gap-2.5 text-sm">
+                  <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="task-cb rounded border-slate-300 text-[#004d3c]" value="External Visual (VT)"> External Visual (VT)</label>
+                  <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="task-cb rounded border-slate-300 text-[#004d3c]" value="Internal Inspection"> Internal Inspection</label>
+                  <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="task-cb rounded border-slate-300 text-[#004d3c]" value="UT Thickness (UT-T)"> UT Thickness (UT-T)</label>
+                  <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="task-cb rounded border-slate-300 text-[#004d3c]" value="UT-SW / PAUT"> UT-SW / PAUT</label>
+                  <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="task-cb rounded border-slate-300 text-[#004d3c]" value="MT / WFMT"> MT / WFMT</label>
+                  <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="task-cb rounded border-slate-300 text-[#004d3c]" value="PT (Liquid Penetrant)"> PT (Penetrant)</label>
+                  <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="task-cb rounded border-slate-300 text-[#004d3c]" value="RT (Radiography)"> RT (Radiography)</label>
+                  <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="task-cb rounded border-slate-300 text-[#004d3c]" value="PMI"> PMI</label>
+                  <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="task-cb rounded border-slate-300 text-[#004d3c]" value="CUI / Insulation Check"> CUI / Insulation</label>
+                  <label class="flex items-center gap-2 cursor-pointer"><input type="checkbox" class="task-cb rounded border-slate-300 text-[#004d3c]" value="Eddy Current / IRIS / RFT Inspection"> Eddy Current / IRIS / RFT Inspection</label>
+                </div>
+                <div>
+                  <label class="flex items-center gap-2 text-xs font-semibold text-slate-700 mb-1 cursor-pointer">
+                    <input type="checkbox" class="task-cb rounded border-slate-300 text-[#004d3c]" value="Other">
+                    <span>Other</span>
+                  </label>
+                  <textarea id="fNdeNotes" rows="2" placeholder="Specify other inspection task or additional details..." class="w-full rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#004d3c] focus:border-[#004d3c]"></textarea>
+                </div>
+              </div>
+            </div>
+
+            <!-- Prepared By (directly under Inspection Tasks) -->
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm overflow-hidden">
+              <div class="p-5">
+                <label for="fSignInspector" class="block text-xs font-semibold text-slate-700 mb-1">Prepared By:</label>
+                <input id="fSignInspector" type="text" placeholder="Name / Initials" class="w-full sm:max-w-sm rounded-lg border border-slate-300 px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-[#004d3c]">
+              </div>
+            </div>
+
+            <!-- Execute Work Request CTA centered at the very bottom of Planning tab -->
+            <div class="pt-2 pb-6 flex justify-center">
+              <button
+                type="button"
+                id="btnExecuteWorkRequest"
+                class="w-full sm:w-auto min-w-[280px] px-8 py-4 rounded-xl text-base font-bold text-white shadow-lg hover:shadow-xl transition cursor-pointer flex items-center justify-center gap-2.5"
+                style="background-color: #004d3c;"
+                onmouseover="this.style.backgroundColor='#003a2d'"
+                onmouseout="this.style.backgroundColor='#004d3c'"
+              >
+                <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                </svg>
+                <span>Execute Work Request</span>
+              </button>
+            </div>
+          </section>
+
+          <!-- TAB 2: CAMERA & PHOTOS -->
+          <section id="tabPanelPhotos" class="hidden space-y-5">
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 class="text-base font-bold text-slate-900">Camera &amp; Field Photos</h2>
+                  <p class="text-xs text-slate-500">Images are automatically resized (max 1024px) and compressed as JPEG. Photos print on their own dedicated page.</p>
+                </div>
+                <div class="flex flex-wrap gap-2">
+                  <label class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-[#004d3c] hover:bg-[#003a2d] text-white cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M3 9a2 2 0 012-2h.93a2 2 0 001.664-.89l.812-1.22A2 2 0 0110.07 4h3.86a2 2 0 011.664.89l.812 1.22A2 2 0 0018.07 7H19a2 2 0 012 2v9a2 2 0 01-2 2H5a2 2 0 01-2-2V9z"/>
+                      <circle cx="12" cy="13" r="3"/>
+                    </svg>
+                    <span>Take Photo</span>
+                    <input id="photoCameraInput" type="file" accept="image/*" capture="environment" class="hidden">
+                  </label>
+                  <label class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-slate-800 hover:bg-slate-700 text-white cursor-pointer">
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"/>
+                    </svg>
+                    <span>Upload Images</span>
+                    <input id="photoFileInput" type="file" accept="image/*" multiple class="hidden">
+                  </label>
+                </div>
+              </div>
+
+              <div id="photosEmptyState" class="border-2 border-dashed border-slate-300 rounded-xl p-8 text-center text-sm text-slate-500">
+                No field photos attached yet. Use <strong>Take Photo</strong> or <strong>Upload Images</strong> above.
+              </div>
+
+              <div id="photosGrid" class="grid grid-cols-1 sm:grid-cols-2 gap-4"></div>
+            </div>
+          </section>
+
+          <!-- TAB 3: SUPPORTING DOCS -->
+          <section id="tabPanelDocs" class="hidden space-y-5">
+            <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-5 space-y-4">
+              <div class="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h2 class="text-base font-bold text-slate-900">Supporting Documents</h2>
+                  <p class="text-xs text-slate-500">Upload PDFs, images, or text/CSV/log files. Attached documents render directly in the printable package with no summary cover page.</p>
+                </div>
+                <label class="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-semibold bg-[#004d3c] hover:bg-[#003a2d] text-white cursor-pointer">
+                  <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+                  </svg>
+                  <span>Attach Document</span>
+                  <input id="docFileInput" type="file" accept=".pdf,.png,.jpg,.jpeg,.webp,.gif,.txt,.csv,.log,.md" multiple class="hidden">
+                </label>
+              </div>
+
+              <div id="docStatusBar" class="hidden px-3 py-2 rounded-lg bg-blue-50 border border-blue-200 text-blue-800 text-xs font-medium"></div>
+
+              <div id="docsEmptyState" class="border-2 border-dashed border-slate-300 rounded-xl p-8 text-center text-sm text-slate-500">
+                No supporting documents attached yet. Attach PDFs, drawings, images, or text logs.
+              </div>
+
+              <div id="docsList" class="space-y-3"></div>
+            </div>
+          </section>
+        </div>
+
+        <!-- Right-Hand Actions Panel (Strictly: Add to Queue, Duplicate, Reset Form, Print Preview) -->
+        <aside class="lg:col-span-3 space-y-3 lg:sticky lg:top-28">
+          <div class="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-2.5">
+            <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 mb-1">Actions</h2>
+
+            <button
+              type="button"
+              id="btnAddToQueue"
+              class="w-full px-4 py-2.5 rounded-lg text-sm font-semibold bg-[#004d3c] hover:bg-[#003a2d] text-white shadow-sm transition cursor-pointer flex items-center justify-center gap-2"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+              </svg>
+              <span>Add to Queue</span>
+            </button>
+
+            <button
+              type="button"
+              id="btnDuplicate"
+              class="w-full px-4 py-2.5 rounded-lg text-sm font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-300 transition cursor-pointer flex items-center justify-center gap-2"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M8 16H6a2 2 0 01-2-2V6a2 2 0 012-2h8a2 2 0 012 2v2m-6 12h8a2 2 0 002-2v-8a2 2 0 00-2-2h-8a2 2 0 00-2 2v8a2 2 0 002 2z"/>
+              </svg>
+              <span>Duplicate</span>
+            </button>
+
+            <button
+              type="button"
+              id="btnResetForm"
+              class="w-full px-4 py-2.5 rounded-lg text-sm font-semibold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 transition cursor-pointer flex items-center justify-center gap-2"
+            >
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+              </svg>
+              <span>Reset Form</span>
+            </button>
+
+            <div class="pt-2 border-t border-slate-200">
+              <button
+                type="button"
+                id="btnPrintPreview"
+                class="w-full px-4 py-2.5 rounded-lg text-sm font-semibold bg-slate-900 hover:bg-slate-800 text-white shadow-sm transition cursor-pointer flex items-center justify-center gap-2"
+              >
+                <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M17 17h2a2 2 0 002-2v-4a2 2 0 00-2-2H5a2 2 0 00-2 2v4a2 2 0 002 2h2m2 4h6a2 2 0 002-2v-4a2 2 0 00-2-2H9a2 2 0 00-2 2v4a2 2 0 002 2zm8-12V5a2 2 0 00-2-2H9a2 2 0 00-2 2v4h10z"/>
+                </svg>
+                <span>Print Preview</span>
+              </button>
+            </div>
+          </div>
+        </aside>
+
+      </div>
+    </main>
+  </div>
+
+  <!-- Dedicated Print Mount (only visible in @media print) -->
+  <div id="printMount"></div>
+
+  <!-- Toast Notification Container -->
+  <div id="toastContainer" class="fixed bottom-4 right-4 z-50 flex flex-col gap-2 max-w-sm pointer-events-none"></div>
+
+  <!-- BATCH QUEUE MODAL -->
+  <div id="queueModal" class="modal-overlay hidden fixed inset-0 z-40 bg-slate-900/60 backdrop-blur-xs flex items-center justify-center p-4">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[85vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
+        <div>
+          <h3 class="text-base font-bold text-slate-900">Batch Queue</h3>
+          <p class="text-xs text-slate-500">Load, remove, clear, or export queued requests to CSV.</p>
+        </div>
+        <button type="button" id="btnCloseQueueModal" class="p-2 rounded-lg text-slate-500 hover:bg-slate-100 cursor-pointer" aria-label="Close">✕</button>
+      </div>
+      <div id="queueModalBody" class="p-5 overflow-y-auto flex-1 space-y-2.5"></div>
+      <div class="px-5 py-3.5 bg-slate-50 border-t border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <button type="button" id="btnClearQueue" class="px-3.5 py-2 rounded-lg text-xs font-semibold text-red-700 bg-red-50 hover:bg-red-100 border border-red-200 cursor-pointer">
+          Clear Queue
+        </button>
+        <div class="flex gap-2">
+          <button type="button" id="btnExportCsv" class="px-4 py-2 rounded-lg text-xs font-semibold bg-[#004d3c] hover:bg-[#003a2d] text-white cursor-pointer">
+            Export Formula-Safe CSV
+          </button>
+          <button type="button" id="btnDoneQueue" class="px-4 py-2 rounded-lg text-xs font-semibold bg-slate-200 hover:bg-slate-300 text-slate-800 cursor-pointer">
+            Close
+          </button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PRINT PREVIEW MODAL -->
+  <div id="printPreviewModal" class="modal-overlay hidden fixed inset-0 z-40 bg-slate-900/70 flex items-center justify-center p-2 sm:p-5">
+    <div class="bg-slate-200 rounded-2xl shadow-2xl w-full max-w-5xl max-h-[94vh] flex flex-col overflow-hidden">
+      <div class="px-5 py-3 bg-white border-b border-slate-300 flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-base font-bold text-slate-900">Print Preview</h3>
+        <div class="flex items-center gap-2">
+          <button type="button" id="btnPreviewDownloadPdf" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-[#004d3c] hover:bg-[#003a2d] text-white cursor-pointer">
+            Download PDF
+          </button>
+          <button type="button" id="btnPreviewPrint" class="px-3.5 py-2 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer">
+            Print
+          </button>
+          <button type="button" id="btnClosePrintPreview" class="px-3 py-2 rounded-lg text-xs font-semibold bg-slate-100 hover:bg-slate-200 text-slate-800 cursor-pointer">
+            Close
+          </button>
+        </div>
+      </div>
+      <div id="printPreviewBody" class="p-4 sm:p-6 overflow-y-auto flex-1"></div>
+    </div>
+  </div>
+
+  <!-- CONFIRMATION MODAL (replaces native confirm()) -->
+  <div id="confirmModal" class="modal-overlay hidden fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4">
+    <div class="bg-white rounded-xl shadow-xl w-full max-w-md overflow-hidden">
+      <div class="p-5">
+        <h3 id="confirmTitle" class="text-base font-bold text-slate-900 mb-1.5">Confirm Action</h3>
+        <p id="confirmMessage" class="text-sm text-slate-600"></p>
+      </div>
+      <div class="px-5 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button type="button" id="btnConfirmCancel" class="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-200 hover:bg-slate-300 text-slate-800 cursor-pointer">Cancel</button>
+        <button type="button" id="btnConfirmOk" class="px-4 py-2 rounded-lg text-sm font-semibold bg-red-600 hover:bg-red-700 text-white cursor-pointer">Confirm</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- INLINE PHOTO MARKUP EDITOR MODAL -->
+  <div id="markupModal" class="modal-overlay hidden fixed inset-0 z-50 bg-slate-900/75 flex items-center justify-center p-3">
+    <div class="bg-white rounded-2xl shadow-2xl w-full max-w-4xl max-h-[94vh] flex flex-col overflow-hidden">
+      <div class="px-4 py-3 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <h3 class="text-sm font-bold text-slate-900">Photo Markup Editor</h3>
+        <div class="flex flex-wrap items-center gap-2 text-xs">
+          <button type="button" data-tool="pen" class="markup-tool-btn px-2.5 py-1.5 rounded font-semibold bg-[#004d3c] text-white cursor-pointer">Freehand</button>
+          <button type="button" data-tool="circle" class="markup-tool-btn px-2.5 py-1.5 rounded font-semibold bg-slate-100 text-slate-800 cursor-pointer">Circle</button>
+          <button type="button" data-tool="arrow" class="markup-tool-btn px-2.5 py-1.5 rounded font-semibold bg-slate-100 text-slate-800 cursor-pointer">Arrow</button>
+          <button type="button" data-tool="text" class="markup-tool-btn px-2.5 py-1.5 rounded font-semibold bg-slate-100 text-slate-800 cursor-pointer">Text</button>
+          <input id="markupColor" type="color" value="#ef4444" class="w-8 h-7 p-0.5 rounded border border-slate-300 cursor-pointer" title="Color">
+          <button type="button" id="btnMarkupUndo" class="px-2.5 py-1.5 rounded font-semibold bg-slate-200 hover:bg-slate-300 text-slate-800 cursor-pointer">Undo</button>
+          <button type="button" id="btnMarkupClear" class="px-2.5 py-1.5 rounded font-semibold bg-red-50 hover:bg-red-100 text-red-700 cursor-pointer">Reset</button>
+        </div>
+      </div>
+
+      <!-- Non-blocking text annotation bar -->
+      <div id="markupTextBar" class="hidden px-4 py-2 bg-amber-50 border-b border-amber-200 flex flex-wrap items-center gap-2 text-xs">
+        <span class="font-semibold text-amber-900">Text to place (tap image):</span>
+        <input id="markupTextInput" type="text" placeholder="e.g. Pitting / Leak" class="flex-1 min-w-[160px] rounded border border-amber-300 px-2.5 py-1 bg-white">
+      </div>
+
+      <div class="p-3 bg-slate-800 flex-1 overflow-auto flex items-center justify-center">
+        <canvas id="markupCanvas"></canvas>
+      </div>
+
+      <div class="px-4 py-3 bg-slate-50 border-t border-slate-200 flex justify-end gap-2">
+        <button type="button" id="btnMarkupCancel" class="px-4 py-2 rounded-lg text-sm font-semibold bg-slate-200 hover:bg-slate-300 text-slate-800 cursor-pointer">Cancel</button>
+        <button type="button" id="btnMarkupSave" class="px-4 py-2 rounded-lg text-sm font-semibold bg-[#004d3c] hover:bg-[#003a2d] text-white cursor-pointer">Save Markup</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    document.addEventListener('DOMContentLoaded', function () {
+      'use strict';
+
+      /* =====================================================================
+         1. CONSTANTS & STATE
+         ===================================================================== */
+      const STORAGE_DRAFT_KEY = 'fe_field_plan_draft_v1';
+      const STORAGE_QUEUE_KEY = 'fe_field_plan_queue_v1';
+      const IDB_NAME = 'mi_work_request_db';
+      const IDB_VERSION = 1;
+      const IDB_STORE = 'kv';
+
+      let fieldPhotos = [];       // { id, name, caption, dataUrl }
+      let supportingDocs = [];    // { id, name, sizeLabel, kind, ext, dataUrl, textContent, pdfPages[], rawBytes }
+      let batchQueue = [];        // Array of saved snapshots
+      let activeQueueId = null;
+      let saveTimer = null;
+      let idbPromise = null;
+      let usingMemoryFallback = false;
+      const memoryStore = {};
+      let pendingConfirmAction = null;
+
+      // Auto-fill matrix for Asset Type -> Inspection Specific Tasks
+      const AUTO_FILL_MATRIX = {
+        'Pressure Vessel': {
+          tasks: ['External Visual (VT)', 'Internal Inspection', 'UT Thickness (UT-T)', 'MT / WFMT']
+        },
+        'Piping': {
+          tasks: ['External Visual (VT)', 'UT Thickness (UT-T)', 'CUI / Insulation Check']
+        },
+        'Storage Tank': {
+          tasks: ['External Visual (VT)', 'Internal Inspection', 'UT Thickness (UT-T)']
+        },
+        'Heat Exchanger': {
+          tasks: ['External Visual (VT)', 'Internal Inspection', 'UT Thickness (UT-T)', 'PT (Liquid Penetrant)', 'Eddy Current / IRIS / RFT Inspection']
+        },
+        'PSV': {
+          tasks: ['External Visual (VT)']
+        },
+        'Critical Check Valve': {
+          tasks: ['External Visual (VT)', 'Internal Inspection']
+        }
+      };
+
+      /* =====================================================================
+         2. DOM HELPERS
+         ===================================================================== */
+      function byId(id) {
+        return document.getElementById(id);
+      }
+
+      function escapeHtml(str) {
+        return String(str == null ? '' : str)
+          .replace(/&/g, '&amp;')
+          .replace(/</g, '&lt;')
+          .replace(/>/g, '&gt;')
+          .replace(/"/g, '&quot;')
+          .replace(/'/g, '&#39;');
+      }
+
+      function formatBytes(bytes) {
+        if (!bytes || bytes <= 0) return '0 KB';
+        if (bytes < 1024) return bytes + ' B';
+        if (bytes < 1048576) return (bytes / 1024).toFixed(1) + ' KB';
+        return (bytes / 1048576).toFixed(2) + ' MB';
+      }
+
+      function makeId(prefix) {
+        return (prefix || 'id') + '_' + Date.now() + '_' + Math.random().toString(36).slice(2, 8);
+      }
+
+      function nowTimeLabel() {
+        return new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+      }
+
+      function showToast(msg, type) {
+        const container = byId('toastContainer');
+        if (!container) return;
+        const el = document.createElement('div');
+        const bg = type === 'error' ? 'bg-red-700' : (type === 'warn' ? 'bg-amber-600' : 'bg-slate-900');
+        el.className = bg + ' text-white text-xs font-semibold px-4 py-2.5 rounded-lg shadow-lg pointer-events-auto';
+        el.textContent = msg;
+        container.appendChild(el);
+        setTimeout(function () {
+          if (el.parentNode) el.parentNode.removeChild(el);
+        }, 3200);
+      }
+
+      function setSaveStatus(text, isWarn) {
+        const textEl = byId('saveStatusText');
+        const badgeEl = byId('saveStatusBadge');
+        if (textEl) textEl.textContent = text;
+        if (badgeEl) badgeEl.classList.toggle('warn', Boolean(isWarn));
+      }
+
+      function openConfirm(title, message, onConfirm) {
+        byId('confirmTitle').textContent = title;
+        byId('confirmMessage').textContent = message;
+        pendingConfirmAction = onConfirm;
+        byId('confirmModal').classList.remove('hidden');
+      }
+
+      function closeConfirm() {
+        byId('confirmModal').classList.add('hidden');
+        pendingConfirmAction = null;
+      }
+
+      /* =====================================================================
+         3. NON-BLOCKING INDEXEDDB STORAGE LAYER (with localStorage migration)
+         ===================================================================== */
+      function openIndexedDb() {
+        if (idbPromise) return idbPromise;
+        idbPromise = new Promise(function (resolve, reject) {
+          if (typeof indexedDB === 'undefined' || !indexedDB) {
+            reject(new Error('IndexedDB unavailable'));
+            return;
+          }
+          let req;
+          try {
+            req = indexedDB.open(IDB_NAME, IDB_VERSION);
+          } catch (err) {
+            reject(err);
+            return;
+          }
+          req.onupgradeneeded = function (e) {
+            const db = e.target.result;
+            if (!db.objectStoreNames.contains(IDB_STORE)) {
+              db.createObjectStore(IDB_STORE);
+            }
+          };
+          req.onsuccess = function (e) {
+            const db = e.target.result;
+            db.onversionchange = function () {
+              try { db.close(); } catch (err) {}
+              idbPromise = null;
+            };
+            resolve(db);
+          };
+          req.onerror = function () {
+            reject(req.error || new Error('IndexedDB open error'));
+          };
+          req.onblocked = function () {
+            reject(new Error('IndexedDB open blocked'));
+          };
+        });
+        return idbPromise;
+      }
+
+      function idbGet(key) {
+        return openIndexedDb().then(function (db) {
+          return new Promise(function (resolve, reject) {
+            try {
+              const tx = db.transaction(IDB_STORE, 'readonly');
+              const req = tx.objectStore(IDB_STORE).get(key);
+              req.onsuccess = function () { resolve(req.result); };
+              req.onerror = function () { reject(req.error); };
+            } catch (err) {
+              reject(err);
+            }
+          });
+        }).catch(function () {
+          usingMemoryFallback = true;
+          return memoryStore[key];
+        });
+      }
+
+      function idbSet(key, val) {
+        return openIndexedDb().then(function (db) {
+          return new Promise(function (resolve, reject) {
+            try {
+              const tx = db.transaction(IDB_STORE, 'readwrite');
+              tx.objectStore(IDB_STORE).put(val, key);
+              tx.oncomplete = function () { resolve(true); };
+              tx.onerror = function () { reject(tx.error); };
+            } catch (err) {
+              reject(err);
+            }
+          });
+        }).catch(function () {
+          usingMemoryFallback = true;
+          memoryStore[key] = val;
+          return false;
+        });
+      }
+
+      function scheduleSave() {
+        clearTimeout(saveTimer);
+        saveTimer = setTimeout(persistState, 350);
+      }
+
+      async function persistState() {
+        const draft = {
+          savedAt: new Date().toISOString(),
+          savedTimeLabel: nowTimeLabel(),
+          activeQueueId: activeQueueId,
+          form: getFormSnapshot(),
+          photos: fieldPhotos.slice(),
+          docs: supportingDocs.map(function (d) {
+            return {
+              id: d.id,
+              name: d.name,
+              sizeLabel: d.sizeLabel,
+              kind: d.kind,
+              ext: d.ext,
+              dataUrl: d.kind === 'image' ? (d.dataUrl || '') : '',
+              textContent: d.kind === 'text' ? (d.textContent || '') : '',
+              pdfPages: Array.isArray(d.pdfPages) ? d.pdfPages : [],
+              rawBytes: d.rawBytes || null
+            };
+          })
+        };
+        const ok1 = await idbSet(STORAGE_DRAFT_KEY, draft);
+        const ok2 = await idbSet(STORAGE_QUEUE_KEY, batchQueue);
+        if (ok1 && ok2 && !usingMemoryFallback) {
+          setSaveStatus('Saved offline · ' + draft.savedTimeLabel, false);
+        } else {
+          setSaveStatus('Session only · ' + draft.savedTimeLabel, true);
+        }
+      }
+
+      async function restoreStorageAsync() {
+        try {
+          let queueData = await idbGet(STORAGE_QUEUE_KEY);
+          let draftData = await idbGet(STORAGE_DRAFT_KEY);
+
+          // One-time migration from legacy localStorage
+          if (queueData === undefined || queueData === null) {
+            try {
+              const rq = localStorage.getItem(STORAGE_QUEUE_KEY);
+              if (rq) {
+                const pq = JSON.parse(rq);
+                if (Array.isArray(pq)) {
+                  queueData = pq;
+                  await idbSet(STORAGE_QUEUE_KEY, pq);
+                }
+              }
+            } catch (e) {}
+          }
+          if (draftData === undefined || draftData === null) {
+            try {
+              const rd = localStorage.getItem(STORAGE_DRAFT_KEY);
+              if (rd) {
+                const pd = JSON.parse(rd);
+                if (pd && pd.form) {
+                  draftData = pd;
+                  await idbSet(STORAGE_DRAFT_KEY, pd);
+                }
+              }
+            } catch (e) {}
+          }
+
+          if (Array.isArray(queueData)) {
+            batchQueue = queueData;
+          }
+          if (draftData && draftData.form) {
+            applyFormSnapshot(draftData.form);
+            fieldPhotos = Array.isArray(draftData.photos) ? draftData.photos : [];
+            supportingDocs = Array.isArray(draftData.docs) ? draftData.docs : [];
+            activeQueueId = draftData.activeQueueId || null;
+            renderPhotos();
+            renderDocs();
+            renderQueue();
+            syncEditingBanner();
+            setSaveStatus(
+              usingMemoryFallback ? 'Session only' : 'Restored · ' + (draftData.savedTimeLabel || 'saved'),
+              usingMemoryFallback
+            );
+          } else {
+            renderQueue();
+            setSaveStatus(usingMemoryFallback ? 'Session only' : 'Offline ready (IndexedDB)', usingMemoryFallback);
+          }
+        } catch (err) {
+          setSaveStatus('Session only', true);
+        }
+      }
+
+      /* =====================================================================
+         4. FORM SNAPSHOT & AUTO-FILL MATRIX
+         ===================================================================== */
+      function getCheckedValues(selector) {
+        return Array.prototype.slice.call(document.querySelectorAll(selector + ':checked'))
+          .map(function (el) { return el.value; });
+      }
+
+      function setCheckedValues(selector, values) {
+        const set = new Set(Array.isArray(values) ? values : []);
+        document.querySelectorAll(selector).forEach(function (el) {
+          el.checked = set.has(el.value);
+        });
+      }
+
+      function getFormSnapshot() {
+        return {
+          workOrder: byId('fWorkOrder').value.trim(),
+          equipmentTag: byId('fEquipmentTag').value.trim(),
+          equipmentDesc: byId('fEquipmentDesc').value.trim(),
+          unit: byId('fUnit').value.trim(),
+          assetType: byId('fAssetType').value,
+          priority: byId('fPriority').value,
+          targetDate: byId('fTargetDate').value,
+          scope: byId('fScope').value.trim(),
+          tasks: getCheckedValues('.task-cb'),
+          ndeNotes: byId('fNdeNotes').value.trim(),
+          signInspector: byId('fSignInspector').value.trim()
+        };
+      }
+
+      function applyFormSnapshot(snap) {
+        if (!snap) return;
+        byId('fWorkOrder').value = snap.workOrder || '';
+        byId('fEquipmentTag').value = snap.equipmentTag || '';
+        byId('fEquipmentDesc').value = snap.equipmentDesc || '';
+        byId('fUnit').value = snap.unit || '';
+        byId('fAssetType').value = snap.assetType || '';
+        byId('fPriority').value = snap.priority || 'Routine';
+        byId('fTargetDate').value = snap.targetDate || '';
+        byId('fScope').value = snap.scope || '';
+        setCheckedValues('.task-cb', snap.tasks || []);
+        byId('fNdeNotes').value = snap.ndeNotes || '';
+        byId('fSignInspector').value = snap.signInspector || '';
+      }
+
+      function clearForm() {
+        applyFormSnapshot({
+          workOrder: '',
+          equipmentTag: '',
+          equipmentDesc: '',
+          unit: '',
+          assetType: '',
+          priority: 'Routine',
+          targetDate: '',
+          scope: '',
+          tasks: [],
+          ndeNotes: '',
+          signInspector: ''
+        });
+        fieldPhotos = [];
+        supportingDocs = [];
+        activeQueueId = null;
+        renderPhotos();
+        renderDocs();
+        syncEditingBanner();
+        scheduleSave();
+      }
+
+      function syncEditingBanner() {
+        const banner = byId('editingBanner');
+        const label = byId('editingBannerLabel');
+        if (!activeQueueId) {
+          banner.classList.add('hidden');
+          return;
+        }
+        const item = batchQueue.find(function (q) { return q.id === activeQueueId; });
+        if (!item) {
+          activeQueueId = null;
+          banner.classList.add('hidden');
+          return;
+        }
+        label.textContent = (item.form.equipmentTag || 'Untitled') + (item.form.workOrder ? ' (' + item.form.workOrder + ')' : '');
+        banner.classList.remove('hidden');
+      }
+
+      /* =====================================================================
+         5. TAB NAVIGATION
+         ===================================================================== */
+      function switchTab(tabName) {
+        const panels = {
+          planning: byId('tabPanelPlanning'),
+          photos: byId('tabPanelPhotos'),
+          docs: byId('tabPanelDocs')
+        };
+        Object.keys(panels).forEach(function (k) {
+          if (panels[k]) panels[k].classList.toggle('hidden', k !== tabName);
+        });
+        document.querySelectorAll('.tab-btn').forEach(function (btn) {
+          const isActive = btn.getAttribute('data-tab') === tabName;
+          btn.classList.toggle('active', isActive);
+          btn.classList.toggle('border-slate-300', isActive);
+          btn.classList.toggle('border-transparent', !isActive);
+        });
+      }
+
+      /* =====================================================================
+         6. PHOTOS & MARKUP EDITOR
+         ===================================================================== */
+      function compressImageFile(file, maxDim, quality) {
+        return new Promise(function (resolve, reject) {
+          const reader = new FileReader();
+          reader.onerror = function () { reject(new Error('Failed to read image')); };
+          reader.onload = function (e) {
+            const img = new Image();
+            img.onerror = function () { reject(new Error('Invalid image')); };
+            img.onload = function () {
+              let w = img.width;
+              let h = img.height;
+              if (w > maxDim || h > maxDim) {
+                if (w >= h) {
+                  h = Math.round(h * (maxDim / w));
+                  w = maxDim;
+                } else {
+                  w = Math.round(w * (maxDim / h));
+                  h = maxDim;
+                }
+              }
+              const canvas = document.createElement('canvas');
+              canvas.width = w;
+              canvas.height = h;
+              const ctx = canvas.getContext('2d');
+              ctx.fillStyle = '#ffffff';
+              ctx.fillRect(0, 0, w, h);
+              ctx.drawImage(img, 0, 0, w, h);
+              resolve(canvas.toDataURL('image/jpeg', quality));
+            };
+            img.src = e.target.result;
+          };
+          reader.readAsDataURL(file);
+        });
+      }
+
+      async function handlePhotoFiles(fileList) {
+        const files = Array.prototype.slice.call(fileList || []);
+        if (!files.length) return;
+        let added = 0;
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          if (!file.type || !file.type.startsWith('image/')) continue;
+          try {
+            const dataUrl = await compressImageFile(file, 1024, 0.72);
+            fieldPhotos.push({
+              id: makeId('photo'),
+              name: file.name || ('Photo ' + (fieldPhotos.length + 1)),
+              caption: '',
+              dataUrl: dataUrl
+            });
+            added++;
+          } catch (err) {
+            showToast('Could not process ' + file.name, 'error');
+          }
+        }
+        if (added > 0) {
+          renderPhotos();
+          scheduleSave();
+          showToast('Added ' + added + ' photo' + (added > 1 ? 's' : '') + '.');
+        }
+      }
+
+      function renderPhotos() {
+        const countEl = byId('tabPhotoCount');
+        const emptyEl = byId('photosEmptyState');
+        const gridEl = byId('photosGrid');
+        if (countEl) countEl.textContent = String(fieldPhotos.length);
+        if (!gridEl || !emptyEl) return;
+
+        emptyEl.classList.toggle('hidden', fieldPhotos.length > 0);
+        gridEl.innerHTML = '';
+
+        fieldPhotos.forEach(function (photo, idx) {
+          const card = document.createElement('div');
+          card.className = 'border border-slate-200 rounded-xl overflow-hidden bg-slate-50 flex flex-col';
+          card.innerHTML =
+            '<div class="bg-slate-200 h-48 flex items-center justify-center overflow-hidden">' +
+              '<img src="' + photo.dataUrl + '" alt="Field photo ' + (idx + 1) + '" class="max-w-full max-h-full object-contain">' +
+            '</div>' +
+            '<div class="p-3 space-y-2">' +
+              '<input type="text" data-photo-caption="' + photo.id + '" value="' + escapeHtml(photo.caption) + '" placeholder="Photo ' + (idx + 1) + ' caption (optional)" class="w-full rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs bg-white focus:outline-none focus:ring-2 focus:ring-[#004d3c]">' +
+              '<div class="flex items-center justify-between gap-2">' +
+                '<button type="button" data-photo-markup="' + photo.id + '" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-slate-900 hover:bg-slate-800 text-white cursor-pointer">Markup</button>' +
+                '<button type="button" data-photo-delete="' + photo.id + '" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 cursor-pointer">Remove</button>' +
+              '</div>' +
+            '</div>';
+          gridEl.appendChild(card);
+        });
+      }
+
+      // Markup Editor state
+      let markupPhotoId = null;
+      let markupTool = 'pen';
+      let markupBaseImg = null;
+      let markupHistory = [];
+      let isDrawing = false;
+      let startPt = { x: 0, y: 0 };
+      let snapshotBeforeDrag = null;
+
+      function openMarkupEditor(photoId) {
+        const photo = fieldPhotos.find(function (p) { return p.id === photoId; });
+        if (!photo) return;
+        markupPhotoId = photoId;
+        markupHistory = [];
+        const img = new Image();
+        img.onload = function () {
+          markupBaseImg = img;
+          const canvas = byId('markupCanvas');
+          canvas.width = img.width;
+          canvas.height = img.height;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0);
+          markupHistory.push(canvas.toDataURL('image/jpeg', 0.85));
+          byId('markupModal').classList.remove('hidden');
+        };
+        img.src = photo.dataUrl;
+      }
+
+      function getCanvasPoint(e) {
+        const canvas = byId('markupCanvas');
+        const rect = canvas.getBoundingClientRect();
+        const clientX = e.touches ? e.touches[0].clientX : e.clientX;
+        const clientY = e.touches ? e.touches[0].clientY : e.clientY;
+        return {
+          x: (clientX - rect.left) * (canvas.width / rect.width),
+          y: (clientY - rect.top) * (canvas.height / rect.height)
+        };
+      }
+
+      function drawArrow(ctx, x1, y1, x2, y2, color, width) {
+        const headLen = Math.max(14, width * 4);
+        const angle = Math.atan2(y2 - y1, x2 - x1);
+        ctx.save();
+        ctx.strokeStyle = color;
+        ctx.fillStyle = color;
+        ctx.lineWidth = width;
+        ctx.lineCap = 'round';
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+        ctx.beginPath();
+        ctx.moveTo(x2, y2);
+        ctx.lineTo(x2 - headLen * Math.cos(angle - Math.PI / 6), y2 - headLen * Math.sin(angle - Math.PI / 6));
+        ctx.lineTo(x2 - headLen * Math.cos(angle + Math.PI / 6), y2 - headLen * Math.sin(angle + Math.PI / 6));
+        ctx.closePath();
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function setMarkupTool(tool) {
+        markupTool = tool;
+        document.querySelectorAll('.markup-tool-btn').forEach(function (btn) {
+          const active = btn.getAttribute('data-tool') === tool;
+          btn.classList.toggle('bg-[#004d3c]', active);
+          btn.classList.toggle('text-white', active);
+          btn.classList.toggle('bg-slate-100', !active);
+          btn.classList.toggle('text-slate-800', !active);
+        });
+        byId('markupTextBar').classList.toggle('hidden', tool !== 'text');
+      }
+
+      function onMarkupStart(e) {
+        const canvas = byId('markupCanvas');
+        const ctx = canvas.getContext('2d');
+        const pt = getCanvasPoint(e);
+        const color = byId('markupColor').value || '#ef4444';
+        const lineW = Math.max(3, Math.round(canvas.width / 220));
+
+        if (markupTool === 'text') {
+          const txt = byId('markupTextInput').value.trim();
+          if (!txt) {
+            showToast('Enter text in the bar above first.', 'warn');
+            return;
+          }
+          const fontSize = Math.max(20, Math.round(canvas.width / 32));
+          ctx.save();
+          ctx.font = 'bold ' + fontSize + 'px Inter, Arial, sans-serif';
+          const metrics = ctx.measureText(txt);
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          ctx.fillRect(pt.x - 4, pt.y - fontSize, metrics.width + 8, fontSize + 8);
+          ctx.fillStyle = color;
+          ctx.fillText(txt, pt.x, pt.y);
+          ctx.restore();
+          markupHistory.push(canvas.toDataURL('image/jpeg', 0.85));
+          return;
+        }
+
+        isDrawing = true;
+        startPt = pt;
+        snapshotBeforeDrag = ctx.getImageData(0, 0, canvas.width, canvas.height);
+
+        if (markupTool === 'pen') {
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.lineWidth = lineW;
+          ctx.lineCap = 'round';
+          ctx.lineJoin = 'round';
+          ctx.beginPath();
+          ctx.moveTo(pt.x, pt.y);
+        }
+      }
+
+      function onMarkupMove(e) {
+        if (!isDrawing) return;
+        e.preventDefault();
+        const canvas = byId('markupCanvas');
+        const ctx = canvas.getContext('2d');
+        const pt = getCanvasPoint(e);
+        const color = byId('markupColor').value || '#ef4444';
+        const lineW = Math.max(3, Math.round(canvas.width / 220));
+
+        if (markupTool === 'pen') {
+          ctx.lineTo(pt.x, pt.y);
+          ctx.stroke();
+        } else if (markupTool === 'circle') {
+          ctx.putImageData(snapshotBeforeDrag, 0, 0);
+          const rx = Math.abs(pt.x - startPt.x) / 2;
+          const ry = Math.abs(pt.y - startPt.y) / 2;
+          const cx = (pt.x + startPt.x) / 2;
+          const cy = (pt.y + startPt.y) / 2;
+          ctx.save();
+          ctx.strokeStyle = color;
+          ctx.lineWidth = lineW;
+          ctx.beginPath();
+          ctx.ellipse(cx, cy, Math.max(1, rx), Math.max(1, ry), 0, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.restore();
+        } else if (markupTool === 'arrow') {
+          ctx.putImageData(snapshotBeforeDrag, 0, 0);
+          drawArrow(ctx, startPt.x, startPt.y, pt.x, pt.y, color, lineW);
+        }
+      }
+
+      function onMarkupEnd() {
+        if (!isDrawing) return;
+        isDrawing = false;
+        const canvas = byId('markupCanvas');
+        const ctx = canvas.getContext('2d');
+        if (markupTool === 'pen') ctx.restore();
+        markupHistory.push(canvas.toDataURL('image/jpeg', 0.85));
+      }
+
+      /* =====================================================================
+         7. SUPPORTING DOCUMENTS (PDF, Image, Text)
+         ===================================================================== */
+      function setDocStatus(msg) {
+        const el = byId('docStatusBar');
+        if (!el) return;
+        if (!msg) {
+          el.classList.add('hidden');
+          el.textContent = '';
+        } else {
+          el.textContent = msg;
+          el.classList.remove('hidden');
+        }
+      }
+
+      async function renderPdfPagesWithPdfJs(arrayBuffer) {
+        if (!window.pdfjsLib) return [];
+        try {
+          if (!window.pdfjsLib.GlobalWorkerOptions.workerSrc) {
+            window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+          }
+          const pdf = await window.pdfjsLib.getDocument({ data: arrayBuffer.slice(0) }).promise;
+          const pages = [];
+          const maxPages = Math.min(pdf.numPages, 25);
+          for (let p = 1; p <= maxPages; p++) {
+            const page = await pdf.getPage(p);
+            const viewport = page.getViewport({ scale: 1.5 });
+            const canvas = document.createElement('canvas');
+            canvas.width = viewport.width;
+            canvas.height = viewport.height;
+            const ctx = canvas.getContext('2d');
+            await page.render({ canvasContext: ctx, viewport: viewport }).promise;
+            pages.push(canvas.toDataURL('image/jpeg', 0.78));
+          }
+          return pages;
+        } catch (err) {
+          return [];
+        }
+      }
+
+      async function handleDocFiles(fileList) {
+        const files = Array.prototype.slice.call(fileList || []);
+        if (!files.length) return;
+        setDocStatus('Processing ' + files.length + ' file(s)...');
+
+        for (let i = 0; i < files.length; i++) {
+          const file = files[i];
+          const ext = (file.name.split('.').pop() || '').toLowerCase();
+          try {
+            if (file.type === 'application/pdf' || ext === 'pdf') {
+              const buf = await file.arrayBuffer();
+              const bytes = new Uint8Array(buf);
+              const renderedPages = await renderPdfPagesWithPdfJs(buf);
+              supportingDocs.push({
+                id: makeId('doc'),
+                name: file.name,
+                sizeLabel: formatBytes(file.size),
+                kind: 'pdf',
+                ext: 'pdf',
+                dataUrl: '',
+                textContent: '',
+                pdfPages: renderedPages,
+                rawBytes: bytes
+              });
+            } else if (file.type.startsWith('image/') || ['png', 'jpg', 'jpeg', 'webp', 'gif'].includes(ext)) {
+              const dataUrl = await compressImageFile(file, 1400, 0.78);
+              supportingDocs.push({
+                id: makeId('doc'),
+                name: file.name,
+                sizeLabel: formatBytes(file.size),
+                kind: 'image',
+                ext: ext || 'img',
+                dataUrl: dataUrl,
+                textContent: '',
+                pdfPages: [],
+                rawBytes: null
+              });
+            } else {
+              const text = await file.text();
+              supportingDocs.push({
+                id: makeId('doc'),
+                name: file.name,
+                sizeLabel: formatBytes(file.size),
+                kind: 'text',
+                ext: ext || 'txt',
+                dataUrl: '',
+                textContent: text.slice(0, 60000),
+                pdfPages: [],
+                rawBytes: null
+              });
+            }
+          } catch (err) {
+            showToast('Failed to attach ' + file.name, 'error');
+          }
+        }
+
+        setDocStatus('');
+        renderDocs();
+        scheduleSave();
+        showToast('Attached ' + files.length + ' document(s).');
+      }
+
+      function renderDocs() {
+        const countEl = byId('tabDocCount');
+        const emptyEl = byId('docsEmptyState');
+        const listEl = byId('docsList');
+        if (countEl) countEl.textContent = String(supportingDocs.length);
+        if (!listEl || !emptyEl) return;
+
+        emptyEl.classList.toggle('hidden', supportingDocs.length > 0);
+        listEl.innerHTML = '';
+
+        supportingDocs.forEach(function (doc) {
+          const badge = doc.kind === 'pdf'
+            ? (doc.pdfPages && doc.pdfPages.length ? 'PDF · ' + doc.pdfPages.length + ' page(s)' : 'PDF')
+            : (doc.kind === 'image' ? 'IMAGE' : 'TEXT');
+          const row = document.createElement('div');
+          row.className = 'flex flex-wrap items-center justify-between gap-3 p-3 rounded-xl border border-slate-200 bg-slate-50';
+          row.innerHTML =
+            '<div class="min-w-0 flex-1">' +
+              '<p class="text-sm font-semibold text-slate-900 truncate">' + escapeHtml(doc.name) + '</p>' +
+              '<p class="text-xs text-slate-500">' + escapeHtml(badge) + ' · ' + escapeHtml(doc.sizeLabel) + '</p>' +
+            '</div>' +
+            '<button type="button" data-doc-delete="' + doc.id + '" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 cursor-pointer">Remove</button>';
+          listEl.appendChild(row);
+        });
+      }
+
+      /* =====================================================================
+         8. BATCH QUEUE & FORMULA-SAFE CSV EXPORT
+         ===================================================================== */
+      function renderQueue() {
+        const badge = byId('queueCountBadge');
+        if (badge) badge.textContent = String(batchQueue.length);
+
+        const body = byId('queueModalBody');
+        if (!body) return;
+        if (!batchQueue.length) {
+          body.innerHTML = '<div class="text-center py-8 text-sm text-slate-500">Queue is empty. Use <strong>Add to Queue</strong> in the Actions panel to save requests here.</div>';
+          return;
+        }
+        body.innerHTML = '';
+        batchQueue.forEach(function (item) {
+          const f = item.form || {};
+          const el = document.createElement('div');
+          el.className = 'p-3.5 rounded-xl border border-slate-200 bg-slate-50 flex flex-wrap items-center justify-between gap-3';
+          el.innerHTML =
+            '<div class="min-w-0 flex-1">' +
+              '<div class="flex items-center gap-2 flex-wrap">' +
+                '<span class="font-bold text-sm text-slate-900">' + escapeHtml(f.equipmentTag || 'Untitled Asset') + '</span>' +
+                '<span class="text-xs px-2 py-0.5 rounded-full bg-slate-200 text-slate-700 font-medium">' + escapeHtml(f.priority || 'Routine') + '</span>' +
+              '</div>' +
+              '<p class="text-xs text-slate-600 truncate">' +
+                escapeHtml([f.workOrder, f.unit, f.assetType].filter(Boolean).join(' · ') || 'No metadata') +
+                ' · ' + (item.photos ? item.photos.length : 0) + ' photo(s), ' +
+                (item.docs ? item.docs.length : 0) + ' doc(s)' +
+              '</p>' +
+            '</div>' +
+            '<div class="flex items-center gap-2">' +
+              '<button type="button" data-q-load="' + item.id + '" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-[#004d3c] hover:bg-[#003a2d] text-white cursor-pointer">Load</button>' +
+              '<button type="button" data-q-del="' + item.id + '" class="px-3 py-1.5 rounded-lg text-xs font-semibold bg-red-50 hover:bg-red-100 text-red-700 border border-red-200 cursor-pointer">Remove</button>' +
+            '</div>';
+          body.appendChild(el);
+        });
+      }
+
+      function csvSafeCell(val) {
+        let s = String(val == null ? '' : val);
+        if (/^[=+\-@\t\r]/.test(s)) s = "'" + s;
+        return '"' + s.replace(/"/g, '""') + '"';
+      }
+
+      function exportQueueCsv() {
+        if (!batchQueue.length) {
+          showToast('Batch Queue is empty.', 'warn');
+          return;
+        }
+        const headers = ['Work Order', 'Equipment Tag', 'Equipment Description', 'Unit', 'Asset Type', 'Priority', 'Target Date', 'Scope', 'Inspection Tasks', 'Other Task Details', 'Prepared By', 'Photos', 'Docs'];
+        const rows = [headers.map(csvSafeCell).join(',')];
+        batchQueue.forEach(function (item) {
+          const f = item.form || {};
+          rows.push([
+            f.workOrder, f.equipmentTag, f.equipmentDesc || '', f.unit, f.assetType, f.priority, f.targetDate,
+            f.scope, (f.tasks || []).join('; '), f.ndeNotes || '', f.signInspector || '',
+            item.photos ? item.photos.length : 0,
+            item.docs ? item.docs.length : 0
+          ].map(csvSafeCell).join(','));
+        });
+        const blob = new Blob([rows.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+        triggerBlobDownload(blob, 'Mechanical_Integrity_Work_Requests.csv');
+        showToast('CSV exported.');
+      }
+
+      function addToQueue() {
+        const snap = getFormSnapshot();
+        if (!snap.equipmentTag) {
+          showToast('Enter an Equipment Tag before adding to the queue.', 'warn');
+          byId('fEquipmentTag').focus();
+          return;
+        }
+        const entry = {
+          id: activeQueueId || makeId('q'),
+          updatedAt: new Date().toISOString(),
+          form: snap,
+          photos: fieldPhotos.slice(),
+          docs: supportingDocs.slice()
+        };
+        const existingIdx = batchQueue.findIndex(function (q) { return q.id === entry.id; });
+        if (existingIdx >= 0) {
+          batchQueue[existingIdx] = entry;
+          showToast('Updated queued item.');
+        } else {
+          batchQueue.unshift(entry);
+          activeQueueId = entry.id;
+          showToast('Added to Batch Queue.');
+        }
+        renderQueue();
+        syncEditingBanner();
+        scheduleSave();
+      }
+
+      /* =====================================================================
+         9. PRINTABLE HTML (BLUE-BAR CORPORATE LAYOUT)
+         ===================================================================== */
+      function buildPrintableHtml() {
+        const f = getFormSnapshot();
+        const generated = new Date().toLocaleDateString();
+        const priLabel = f.priority === 'TA' ? 'Turnaround (TA)' : (f.priority || 'Routine');
+        const priClass = f.priority === 'TA Hotlist' ? 'hotlist' : (f.priority === 'Routine' ? 'routine' : '');
+
+        const taskBulletsHtml = (f.tasks && f.tasks.length)
+          ? '<ul style="margin:0; padding-left:18px;">' +
+              f.tasks.map(function (t) { return '<li style="margin:2px 0;">' + escapeHtml(t) + '</li>'; }).join('') +
+            '</ul>'
+          : '<div style="color:#64748b;">No inspection tasks selected.</div>';
+
+        const ndeNotesHtml = f.ndeNotes
+          ? '<div style="margin-top:6px; padding-top:6px; border-top:1px dashed #cbd5e1; font-size:8.75pt;"><strong>Other:</strong> ' + escapeHtml(f.ndeNotes).replace(/\n/g, '<br>') + '</div>'
+          : '';
+
+        let html =
+          '<div class="mi-doc-page mi-doc-page-1">' +
+            '<div>' +
+              '<div class="mi-doc-header">' +
+                '<div>' +
+                  '<div style="font-size:16pt; font-weight:800; color:#004684; letter-spacing:0.01em; line-height:1.15;">FIXED EQUIPMENT INSPECTION</div>' +
+                  '<div style="font-size:9.5pt; color:#475569; font-weight:500; margin-top:2px;">Mechanical Integrity Work Request</div>' +
+                '</div>' +
+              '</div>' +
+
+              '<!-- 1. EQUIPMENT & REQUEST SUMMARY -->' +
+              '<div class="mi-doc-section">' +
+                '<div class="mi-doc-section-title">1. Equipment &amp; Request Summary</div>' +
+                '<table class="mi-summary-table">' +
+                  '<tbody>' +
+                    '<tr>' +
+                      '<td class="lbl">Equipment Tag</td>' +
+                      '<td class="val" style="font-weight:700;">' + escapeHtml(f.equipmentTag || '—') + '</td>' +
+                      '<td class="lbl">Priority / Window</td>' +
+                      '<td class="val"><span class="mi-priority-pill ' + priClass + '">' + escapeHtml(priLabel) + '</span></td>' +
+                    '</tr>' +
+                    '<tr>' +
+                      '<td class="lbl">Description</td>' +
+                      '<td class="val">' + escapeHtml(f.equipmentDesc || '—') + '</td>' +
+                      '<td class="lbl">Unit / Area</td>' +
+                      '<td class="val">' + escapeHtml(f.unit || '—') + '</td>' +
+                    '</tr>' +
+                    '<tr>' +
+                      '<td class="lbl">Asset Type</td>' +
+                      '<td class="val">' + escapeHtml(f.assetType || '—') + '</td>' +
+                      '<td class="lbl">Target Date</td>' +
+                      '<td class="val">' + escapeHtml(f.targetDate || '—') + '</td>' +
+                    '</tr>' +
+                    '<tr>' +
+                      '<td class="lbl">SAP Order / Notif #</td>' +
+                      '<td class="val">' + escapeHtml(f.workOrder || '—') + '</td>' +
+                      '<td class="lbl">Date Generated</td>' +
+                      '<td class="val">' + escapeHtml(generated) + '</td>' +
+                    '</tr>' +
+                    '<tr>' +
+                      '<td class="lbl">Prepared By</td>' +
+                      '<td class="val" colspan="3">' + escapeHtml(f.signInspector || '—') + '</td>' +
+                    '</tr>' +
+                  '</tbody>' +
+                '</table>' +
+              '</div>' +
+
+              '<!-- 2. SCOPE OF WORK & INSPECTION DESCRIPTION -->' +
+              '<div class="mi-doc-section">' +
+                '<div class="mi-doc-section-title">2. Scope of Work &amp; Inspection Description</div>' +
+                '<div style="padding:8px 10px; min-height:60px; white-space:pre-wrap;">' + escapeHtml(f.scope || '—') + '</div>' +
+              '</div>' +
+
+              '<!-- 3. NDE & INSPECTION SCOPE (Bulleted list) -->' +
+              '<div class="mi-doc-section">' +
+                '<div class="mi-doc-section-title">3. NDE &amp; Inspection Scope</div>' +
+                '<div style="padding:8px 10px;">' + taskBulletsHtml + ndeNotesHtml + '</div>' +
+              '</div>' +
+
+              '<div style="margin-top:16px; font-size:9.5pt;">' +
+                '<strong>Prepared by:</strong> ' +
+                '<span style="display:inline-block; min-width:220px; border-bottom:1px solid #0f172a; padding-bottom:1px;">' + escapeHtml(f.signInspector || '') + '</span>' +
+              '</div>' +
+            '</div>' +
+          '</div>';
+
+        // Dedicated Photos Page (2x2 bordered cards)
+        if (fieldPhotos.length > 0) {
+          html +=
+            '<div class="mi-doc-page page-break">' +
+              '<div class="mi-doc-section">' +
+                '<div class="mi-doc-section-title">5. Attached Field Photos (' + fieldPhotos.length + ')</div>' +
+                '<div style="padding:10px;">' +
+                  '<div class="mi-photo-grid">' +
+                    fieldPhotos.map(function (p, i) {
+                      return '<div class="mi-photo-card">' +
+                        '<img src="' + p.dataUrl + '" alt="Photo ' + (i + 1) + '">' +
+                        '<div style="font-size:8pt; color:#334155;"><strong>Photo ' + (i + 1) + ':</strong> ' + escapeHtml(p.caption || 'No caption') + '</div>' +
+                      '</div>';
+                    }).join('') +
+                  '</div>' +
+                '</div>' +
+              '</div>' +
+            '</div>';
+        }
+
+        // Attached Supporting Documents (NO extra summary/cover page)
+        supportingDocs.forEach(function (doc) {
+          if (doc.kind === 'image' && doc.dataUrl) {
+            html +=
+              '<div class="mi-doc-page page-break">' +
+                '<div style="text-align:center;">' +
+                  '<img src="' + doc.dataUrl + '" alt="' + escapeHtml(doc.name) + '" style="max-width:100%; max-height:9.6in; object-fit:contain; margin:0 auto;">' +
+                '</div>' +
+              '</div>';
+          } else if (doc.kind === 'pdf' && doc.pdfPages && doc.pdfPages.length) {
+            doc.pdfPages.forEach(function (pageDataUrl, pIdx) {
+              html +=
+                '<div class="mi-doc-page page-break">' +
+                  '<div style="text-align:center;">' +
+                    '<img src="' + pageDataUrl + '" alt="' + escapeHtml(doc.name) + ' page ' + (pIdx + 1) + '" style="max-width:100%; max-height:9.6in; object-fit:contain; margin:0 auto;">' +
+                  '</div>' +
+                '</div>';
+            });
+          } else if (doc.kind === 'text') {
+            html +=
+              '<div class="mi-doc-page page-break">' +
+                '<div style="font-size:9pt; font-weight:700; margin-bottom:6px; color:#004684;">' + escapeHtml(doc.name) + '</div>' +
+                '<pre style="white-space:pre-wrap; font-family:monospace; font-size:7.5pt; line-height:1.3; margin:0;">' + escapeHtml(doc.textContent || '') + '</pre>' +
+              '</div>';
+          }
+        });
+
+        return html;
+      }
+
+      /* =====================================================================
+         10. BUILT-IN PURE-JS PDF 1.4 GENERATOR (Works 100% Offline)
+         ===================================================================== */
+      function pdfEsc(str) {
+        return String(str == null ? '' : str)
+          .replace(/[^\x20-\x7E]/g, ' ')
+          .replace(/\\/g, '\\\\')
+          .replace(/\(/g, '\\(')
+          .replace(/\)/g, '\\)');
+      }
+
+      function wrapLines(text, maxChars) {
+        const result = [];
+        const paragraphs = String(text || '').split(/\r?\n/);
+        paragraphs.forEach(function (para) {
+          const words = para.split(/\s+/);
+          let line = '';
+          words.forEach(function (w) {
+            if (!w) return;
+            const candidate = line ? line + ' ' + w : w;
+            if (candidate.length > maxChars) {
+              if (line) result.push(line);
+              line = w;
+            } else {
+              line = candidate;
+            }
+          });
+          if (line) result.push(line);
+        });
+        return result.length ? result : [''];
+      }
+
+      function dataUrlToBytes(dataUrl) {
+        const base64 = dataUrl.split(',')[1] || '';
+        const bin = atob(base64);
+        const bytes = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+        return bytes;
+      }
+
+      function getJpegDimensions(bytes) {
+        let i = 2;
+        while (i < bytes.length - 9) {
+          if (bytes[i] !== 0xFF) break;
+          const marker = bytes[i + 1];
+          const len = (bytes[i + 2] << 8) + bytes[i + 3];
+          if (marker >= 0xC0 && marker <= 0xC3) {
+            return {
+              height: (bytes[i + 5] << 8) + bytes[i + 6],
+              width: (bytes[i + 7] << 8) + bytes[i + 8]
+            };
+          }
+          i += 2 + len;
+        }
+        return { width: 800, height: 600 };
+      }
+
+      function concatByteArrays(arrays) {
+        let total = 0;
+        for (let i = 0; i < arrays.length; i++) total += arrays[i].length;
+        const out = new Uint8Array(total);
+        let offset = 0;
+        for (let i = 0; i < arrays.length; i++) {
+          out.set(arrays[i], offset);
+          offset += arrays[i].length;
+        }
+        return out;
+      }
+
+      function generatePureJsPdfBlob() {
+        const f = getFormSnapshot();
+        const enc = new TextEncoder();
+        const objects = [];
+        const pageIds = [];
+
+        function addObj(content) {
+          const id = objects.length + 1;
+          objects.push(content);
+          return id;
+        }
+
+        const catalogId = addObj(''); // 1
+        const pagesId = addObj('');   // 2
+        const fontRegId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>');
+        const fontBoldId = addObj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>');
+
+        function addPage(streamCmds, xObjects) {
+          const streamBytes = enc.encode(streamCmds);
+          const contentId = addObj([
+            enc.encode('<< /Length ' + streamBytes.length + ' >>\nstream\n'),
+            streamBytes,
+            enc.encode('\nendstream')
+          ]);
+          const xObjDict = xObjects && Object.keys(xObjects).length
+            ? ' /XObject << ' + Object.keys(xObjects).map(function (k) { return '/' + k + ' ' + xObjects[k] + ' 0 R'; }).join(' ') + ' >>'
+            : '';
+          const pageId = addObj(
+            '<< /Type /Page /Parent ' + pagesId + ' 0 R /MediaBox [0 0 612 792] ' +
+            '/Resources << /Font << /F1 ' + fontRegId + ' 0 R /F2 ' + fontBoldId + ' 0 R >>' + xObjDict + ' >> ' +
+            '/Contents ' + contentId + ' 0 R >>'
+          );
+          pageIds.push(pageId);
+        }
+
+        function addJpegImage(dataUrl) {
+          const bytes = dataUrlToBytes(dataUrl);
+          const dim = getJpegDimensions(bytes);
+          const id = addObj([
+            enc.encode(
+              '<< /Type /XObject /Subtype /Image /Width ' + dim.width + ' /Height ' + dim.height +
+              ' /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ' + bytes.length + ' >>\nstream\n'
+            ),
+            bytes,
+            enc.encode('\nendstream')
+          ]);
+          return { id: id, width: dim.width, height: dim.height };
+        }
+
+        // --- PAGE 1: WORK REQUEST (BLUE-BAR CORPORATE LAYOUT) ---
+        const c = [];
+        const M = 36;
+        const W = 540;
+        let y = 754;
+
+        c.push('0 0.275 0.518 rg BT /F2 15 Tf ' + M + ' ' + y + ' Td (' + pdfEsc('FIXED EQUIPMENT INSPECTION') + ') Tj ET');
+        y -= 14;
+        c.push('0.28 0.33 0.41 rg BT /F1 9.5 Tf ' + M + ' ' + y + ' Td (' + pdfEsc('Mechanical Integrity Work Request') + ') Tj ET');
+        y -= 8;
+        c.push('0 0.275 0.518 RG 2.2 w ' + M + ' ' + y + ' m ' + (M + W) + ' ' + y + ' l S');
+        y -= 18;
+
+        function drawSectionBar(title, topY) {
+          c.push('0 0.275 0.518 rg ' + M + ' ' + (topY - 18) + ' ' + W + ' 18 re f');
+          c.push('1 1 1 rg BT /F2 8.5 Tf ' + (M + 8) + ' ' + (topY - 12.5) + ' Td (' + pdfEsc(title) + ') Tj ET');
+        }
+
+        // Section 1: Equipment & Request Summary (4-column bordered table)
+        drawSectionBar('1. EQUIPMENT & REQUEST SUMMARY', y);
+        const rows1 = [
+          ['Equipment Tag', f.equipmentTag || '-', 'Priority / Window', (f.priority === 'TA' ? 'Turnaround (TA)' : (f.priority || 'Routine'))],
+          ['Description', f.equipmentDesc || '-', 'Unit / Area', f.unit || '-'],
+          ['Asset Type', f.assetType || '-', 'Target Date', f.targetDate || '-'],
+          ['SAP Order / Notif #', f.workOrder || '-', 'Date Generated', new Date().toLocaleDateString()],
+          ['Prepared By', f.signInspector || '-', '', '']
+        ];
+        const rowH = 20;
+        let ty = y - 18;
+        const cW = [105, 165, 105, 165];
+        c.push('0.79 0.84 0.88 RG 0.6 w');
+        rows1.forEach(function (r) {
+          ty -= rowH;
+          c.push('0.97 0.98 0.99 rg ' + M + ' ' + ty + ' ' + cW[0] + ' ' + rowH + ' re f');
+          if (r[2]) c.push('0.97 0.98 0.99 rg ' + (M + cW[0] + cW[1]) + ' ' + ty + ' ' + cW[2] + ' ' + rowH + ' re f');
+          c.push('S ' + M + ' ' + ty + ' ' + W + ' ' + rowH + ' re S');
+          c.push('0.2 0.25 0.33 rg BT /F2 8 Tf ' + (M + 6) + ' ' + (ty + 6.5) + ' Td (' + pdfEsc(r[0]) + ') Tj ET');
+          c.push('0.06 0.09 0.16 rg BT /F1 8.5 Tf ' + (M + cW[0] + 6) + ' ' + (ty + 6.5) + ' Td (' + pdfEsc(r[1].slice(0, 32)) + ') Tj ET');
+          if (r[2]) {
+            c.push('0.2 0.25 0.33 rg BT /F2 8 Tf ' + (M + cW[0] + cW[1] + 6) + ' ' + (ty + 6.5) + ' Td (' + pdfEsc(r[2]) + ') Tj ET');
+            c.push('0.06 0.09 0.16 rg BT /F1 8.5 Tf ' + (M + cW[0] + cW[1] + cW[2] + 6) + ' ' + (ty + 6.5) + ' Td (' + pdfEsc(r[3].slice(0, 30)) + ') Tj ET');
+          }
+        });
+        y = ty - 14;
+
+        // Section 2: Scope of Work
+        drawSectionBar('2. SCOPE OF WORK & INSPECTION DESCRIPTION', y);
+        const scopeLines = wrapLines(f.scope || '-', 102);
+        const scopeH = Math.max(52, scopeLines.length * 12 + 16);
+        const sy = y - 18 - scopeH;
+        c.push('0.79 0.84 0.88 RG 0.6 w ' + M + ' ' + sy + ' ' + W + ' ' + scopeH + ' re S');
+        let lineY = y - 32;
+        c.push('0.06 0.09 0.16 rg');
+        scopeLines.slice(0, 14).forEach(function (ln) {
+          c.push('BT /F1 9 Tf ' + (M + 8) + ' ' + lineY + ' Td (' + pdfEsc(ln) + ') Tj ET');
+          lineY -= 12;
+        });
+        y = sy - 14;
+
+        // Section 3: NDE & Inspection Scope (bulleted list)
+        drawSectionBar('3. NDE & INSPECTION SCOPE', y);
+        const taskList = (f.tasks && f.tasks.length) ? f.tasks : [];
+        const ndeNoteLines = f.ndeNotes ? wrapLines('Other: ' + f.ndeNotes, 98) : [];
+        const ndeH = Math.max(36, Math.max(1, taskList.length) * 13 + ndeNoteLines.length * 12 + 16);
+        const ny = y - 18 - ndeH;
+        c.push('0.79 0.84 0.88 RG 0.6 w ' + M + ' ' + ny + ' ' + W + ' ' + ndeH + ' re S');
+        let nyText = y - 32;
+        c.push('0.06 0.09 0.16 rg');
+        if (taskList.length) {
+          taskList.forEach(function (t) {
+            c.push('BT /F1 9 Tf ' + (M + 10) + ' ' + nyText + ' Td (' + pdfEsc('- ' + t) + ') Tj ET');
+            nyText -= 13;
+          });
+        } else {
+          c.push('BT /F1 9 Tf ' + (M + 8) + ' ' + nyText + ' Td (' + pdfEsc('No inspection tasks selected.') + ') Tj ET');
+          nyText -= 13;
+        }
+        ndeNoteLines.forEach(function (ln) {
+          c.push('BT /F1 8.5 Tf ' + (M + 8) + ' ' + nyText + ' Td (' + pdfEsc(ln) + ') Tj ET');
+          nyText -= 12;
+        });
+        y = ny - 24;
+
+        // Prepared by directly beneath Section 3
+        c.push('0.06 0.09 0.16 rg BT /F2 9.5 Tf ' + M + ' ' + y + ' Td (' + pdfEsc('Prepared by:  ' + (f.signInspector || '')) + ') Tj ET');
+        c.push('0.06 0.09 0.16 RG 0.7 w ' + (M + 68) + ' ' + (y - 3) + ' m ' + (M + 290) + ' ' + (y - 3) + ' l S');
+
+        addPage(c.join('\n'), {});
+
+        // --- PHOTOS PAGES (4 per page, 2x2 grid) ---
+        if (fieldPhotos.length > 0) {
+          const perPage = 4;
+          for (let i = 0; i < fieldPhotos.length; i += perPage) {
+            const slice = fieldPhotos.slice(i, i + perPage);
+            const pc = [];
+            const xObjs = {};
+            pc.push('0 0.275 0.518 rg ' + M + ' 736 ' + W + ' 18 re f');
+            pc.push('1 1 1 rg BT /F2 8.5 Tf ' + (M + 8) + ' 741.5 Td (' + pdfEsc('5. ATTACHED FIELD PHOTOS (' + fieldPhotos.length + ')') + ') Tj ET');
+
+            slice.forEach(function (photo, idx) {
+              const col = idx % 2;
+              const row = Math.floor(idx / 2);
+              const boxX = M + col * 276;
+              const boxY = 415 - row * 315;
+              const boxW = 264;
+              const boxH = 295;
+              pc.push('0.79 0.84 0.88 RG 0.6 w ' + boxX + ' ' + boxY + ' ' + boxW + ' ' + boxH + ' re S');
+              const imgObj = addJpegImage(photo.dataUrl);
+              const imgName = 'Im' + (i + idx);
+              xObjs[imgName] = imgObj.id;
+              const scale = Math.min((boxW - 16) / imgObj.width, (boxH - 40) / imgObj.height);
+              const dw = imgObj.width * scale;
+              const dh = imgObj.height * scale;
+              const dx = boxX + (boxW - dw) / 2;
+              const dy = boxY + 26 + ((boxH - 40) - dh) / 2;
+              pc.push('q ' + dw.toFixed(1) + ' 0 0 ' + dh.toFixed(1) + ' ' + dx.toFixed(1) + ' ' + dy.toFixed(1) + ' cm /' + imgName + ' Do Q');
+              pc.push('0.2 0.25 0.33 rg BT /F1 8 Tf ' + (boxX + 8) + ' ' + (boxY + 10) + ' Td (' + pdfEsc('Photo ' + (i + idx + 1) + ': ' + (photo.caption || 'No caption')).slice(0, 62) + ') Tj ET');
+            });
+
+            addPage(pc.join('\n'), xObjs);
+          }
+        }
+
+        // --- SUPPORTING DOCS (NO extra summary cover page) ---
+        supportingDocs.forEach(function (doc) {
+          if (doc.kind === 'image' && doc.dataUrl) {
+            const imgObj = addJpegImage(doc.dataUrl);
+            const scale = Math.min(540 / imgObj.width, 700 / imgObj.height);
+            const dw = imgObj.width * scale;
+            const dh = imgObj.height * scale;
+            const dx = (612 - dw) / 2;
+            const dy = (792 - dh) / 2;
+            addPage('q ' + dw.toFixed(1) + ' 0 0 ' + dh.toFixed(1) + ' ' + dx.toFixed(1) + ' ' + dy.toFixed(1) + ' cm /DocImg Do Q', { DocImg: imgObj.id });
+          } else if (doc.kind === 'pdf' && doc.pdfPages && doc.pdfPages.length) {
+            doc.pdfPages.forEach(function (pgDataUrl) {
+              const imgObj = addJpegImage(pgDataUrl);
+              const scale = Math.min(540 / imgObj.width, 720 / imgObj.height);
+              const dw = imgObj.width * scale;
+              const dh = imgObj.height * scale;
+              const dx = (612 - dw) / 2;
+              const dy = (792 - dh) / 2;
+              addPage('q ' + dw.toFixed(1) + ' 0 0 ' + dh.toFixed(1) + ' ' + dx.toFixed(1) + ' ' + dy.toFixed(1) + ' cm /PdfPg Do Q', { PdfPg: imgObj.id });
+            });
+          } else if (doc.kind === 'text') {
+            const lines = wrapLines(doc.textContent || '', 96);
+            for (let i = 0; i < lines.length; i += 52) {
+              const chunk = lines.slice(i, i + 52);
+              const tc = ['0 0.275 0.518 rg BT /F2 9 Tf 36 756 Td (' + pdfEsc(doc.name) + ') Tj ET'];
+              let ly = 736;
+              tc.push('0.06 0.09 0.16 rg');
+              chunk.forEach(function (ln) {
+                tc.push('BT /F1 8 Tf 36 ' + ly + ' Td (' + pdfEsc(ln) + ') Tj ET');
+                ly -= 13;
+              });
+              addPage(tc.join('\n'), {});
+            }
+          }
+        });
+
+        objects[0] = '<< /Type /Catalog /Pages ' + pagesId + ' 0 R >>';
+        objects[1] = '<< /Type /Pages /Kids [' + pageIds.map(function (id) { return id + ' 0 R'; }).join(' ') + '] /Count ' + pageIds.length + ' >>';
+
+        const chunks = [enc.encode('%PDF-1.4\n%\xFF\xFF\xFF\xFF\n')];
+        const offsets = [0];
+        let pos = chunks[0].length;
+
+        objects.forEach(function (obj, idx) {
+          offsets.push(pos);
+          const head = enc.encode((idx + 1) + ' 0 obj\n');
+          const tail = enc.encode('\nendobj\n');
+          chunks.push(head);
+          pos += head.length;
+          if (typeof obj === 'string') {
+            const b = enc.encode(obj);
+            chunks.push(b);
+            pos += b.length;
+          } else if (Array.isArray(obj)) {
+            obj.forEach(function (part) {
+              chunks.push(part);
+              pos += part.length;
+            });
+          }
+          chunks.push(tail);
+          pos += tail.length;
+        });
+
+        const xrefStart = pos;
+        let xref = 'xref\n0 ' + (objects.length + 1) + '\n0000000000 65535 f \n';
+        for (let i = 1; i <= objects.length; i++) {
+          xref += String(offsets[i]).padStart(10, '0') + ' 00000 n \n';
+        }
+        xref += 'trailer\n<< /Size ' + (objects.length + 1) + ' /Root ' + catalogId + ' 0 R >>\nstartxref\n' + xrefStart + '\n%%EOF';
+        chunks.push(enc.encode(xref));
+
+        return new Blob([concatByteArrays(chunks)], { type: 'application/pdf' });
+      }
+
+      function triggerBlobDownload(blob, filename) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = filename;
+        document.body.appendChild(a);
+        a.click();
+        setTimeout(function () {
+          document.body.removeChild(a);
+          URL.revokeObjectURL(url);
+        }, 500);
+      }
+
+      function executeWorkRequest() {
+        const f = getFormSnapshot();
+        const tag = (f.equipmentTag || 'Work_Request').replace(/[^a-zA-Z0-9_-]+/g, '_');
+        try {
+          const blob = generatePureJsPdfBlob();
+          triggerBlobDownload(blob, 'MI_Work_Request_' + tag + '.pdf');
+          showToast('PDF generated and downloaded.');
+        } catch (err) {
+          showToast('Could not generate PDF. Try Print Preview.', 'error');
+        }
+      }
+
+      /* =====================================================================
+         11. EVENT LISTENERS
+         ===================================================================== */
+      // Tabs
+      document.querySelectorAll('.tab-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+          switchTab(btn.getAttribute('data-tab'));
+        });
+      });
+
+      // Asset Type auto-fill matrix
+      byId('fAssetType').addEventListener('change', function () {
+        const entry = AUTO_FILL_MATRIX[this.value];
+        if (entry && entry.tasks) {
+          setCheckedValues('.task-cb', entry.tasks);
+          showToast('Auto-selected inspection tasks for ' + this.value + '.');
+        }
+        scheduleSave();
+      });
+
+      // Auto-save on any form input
+      document.querySelectorAll('#tabPanelPlanning input, #tabPanelPlanning select, #tabPanelPlanning textarea').forEach(function (el) {
+        el.addEventListener('input', scheduleSave);
+        el.addEventListener('change', scheduleSave);
+      });
+
+      // Photo uploads
+      byId('photoCameraInput').addEventListener('change', function (e) {
+        handlePhotoFiles(e.target.files);
+        e.target.value = '';
+      });
+      byId('photoFileInput').addEventListener('change', function (e) {
+        handlePhotoFiles(e.target.files);
+        e.target.value = '';
+      });
+
+      byId('photosGrid').addEventListener('input', function (e) {
+        const id = e.target.getAttribute('data-photo-caption');
+        if (!id) return;
+        const p = fieldPhotos.find(function (x) { return x.id === id; });
+        if (p) {
+          p.caption = e.target.value;
+          scheduleSave();
+        }
+      });
+
+      byId('photosGrid').addEventListener('click', function (e) {
+        const markupId = e.target.getAttribute('data-photo-markup');
+        const deleteId = e.target.getAttribute('data-photo-delete');
+        if (markupId) openMarkupEditor(markupId);
+        if (deleteId) {
+          fieldPhotos = fieldPhotos.filter(function (p) { return p.id !== deleteId; });
+          renderPhotos();
+          scheduleSave();
+        }
+      });
+
+      // Markup editor listeners
+      document.querySelectorAll('.markup-tool-btn').forEach(function (btn) {
+        btn.addEventListener('click', function () { setMarkupTool(btn.getAttribute('data-tool')); });
+      });
+      const mc = byId('markupCanvas');
+      mc.addEventListener('mousedown', onMarkupStart);
+      mc.addEventListener('mousemove', onMarkupMove);
+      window.addEventListener('mouseup', onMarkupEnd);
+      mc.addEventListener('touchstart', onMarkupStart, { passive: false });
+      mc.addEventListener('touchmove', onMarkupMove, { passive: false });
+      mc.addEventListener('touchend', onMarkupEnd);
+
+      byId('btnMarkupUndo').addEventListener('click', function () {
+        if (markupHistory.length <= 1) return;
+        markupHistory.pop();
+        const img = new Image();
+        img.onload = function () {
+          const ctx = byId('markupCanvas').getContext('2d');
+          ctx.clearRect(0, 0, byId('markupCanvas').width, byId('markupCanvas').height);
+          ctx.drawImage(img, 0, 0);
+        };
+        img.src = markupHistory[markupHistory.length - 1];
+      });
+      byId('btnMarkupClear').addEventListener('click', function () {
+        if (!markupBaseImg) return;
+        const ctx = byId('markupCanvas').getContext('2d');
+        ctx.clearRect(0, 0, byId('markupCanvas').width, byId('markupCanvas').height);
+        ctx.drawImage(markupBaseImg, 0, 0);
+        markupHistory = [byId('markupCanvas').toDataURL('image/jpeg', 0.85)];
+      });
+      byId('btnMarkupCancel').addEventListener('click', function () {
+        byId('markupModal').classList.add('hidden');
+        markupPhotoId = null;
+      });
+      byId('btnMarkupSave').addEventListener('click', function () {
+        if (!markupPhotoId) return;
+        const p = fieldPhotos.find(function (x) { return x.id === markupPhotoId; });
+        if (p) {
+          p.dataUrl = byId('markupCanvas').toDataURL('image/jpeg', 0.78);
+          renderPhotos();
+          scheduleSave();
+          showToast('Markup saved.');
+        }
+        byId('markupModal').classList.add('hidden');
+        markupPhotoId = null;
+      });
+
+      // Supporting Docs
+      byId('docFileInput').addEventListener('change', function (e) {
+        handleDocFiles(e.target.files);
+        e.target.value = '';
+      });
+      byId('docsList').addEventListener('click', function (e) {
+        const delId = e.target.getAttribute('data-doc-delete');
+        if (delId) {
+          supportingDocs = supportingDocs.filter(function (d) { return d.id !== delId; });
+          renderDocs();
+          scheduleSave();
+        }
+      });
+
+      // Actions panel buttons
+      byId('btnAddToQueue').addEventListener('click', addToQueue);
+      byId('btnDuplicate').addEventListener('click', function () {
+        activeQueueId = null;
+        byId('fWorkOrder').value = '';
+        syncEditingBanner();
+        scheduleSave();
+        showToast('Duplicated current form as a new request.');
+      });
+      byId('btnResetForm').addEventListener('click', function () {
+        openConfirm('Reset Form', 'Clear all fields, photos, and supporting documents from the active form?', function () {
+          clearForm();
+          showToast('Form reset.');
+        });
+      });
+      byId('btnExecuteWorkRequest').addEventListener('click', executeWorkRequest);
+
+      // Batch Queue modal
+      byId('btnOpenQueue').addEventListener('click', function () {
+        renderQueue();
+        byId('queueModal').classList.remove('hidden');
+      });
+      byId('btnCloseQueueModal').addEventListener('click', function () { byId('queueModal').classList.add('hidden'); });
+      byId('btnDoneQueue').addEventListener('click', function () { byId('queueModal').classList.add('hidden'); });
+      byId('btnExportCsv').addEventListener('click', exportQueueCsv);
+      byId('btnClearQueue').addEventListener('click', function () {
+        if (!batchQueue.length) return;
+        openConfirm('Clear Batch Queue', 'Remove all queued work requests?', function () {
+          batchQueue = [];
+          activeQueueId = null;
+          renderQueue();
+          syncEditingBanner();
+          scheduleSave();
+          showToast('Batch Queue cleared.');
+        });
+      });
+      byId('btnCancelEditQueue').addEventListener('click', function () {
+        activeQueueId = null;
+        syncEditingBanner();
+        scheduleSave();
+      });
+
+      byId('queueModalBody').addEventListener('click', function (e) {
+        const loadId = e.target.getAttribute('data-q-load');
+        const delId = e.target.getAttribute('data-q-del');
+        if (loadId) {
+          const item = batchQueue.find(function (q) { return q.id === loadId; });
+          if (item) {
+            applyFormSnapshot(item.form);
+            fieldPhotos = Array.isArray(item.photos) ? item.photos.slice() : [];
+            supportingDocs = Array.isArray(item.docs) ? item.docs.slice() : [];
+            activeQueueId = item.id;
+            renderPhotos();
+            renderDocs();
+            syncEditingBanner();
+            byId('queueModal').classList.add('hidden');
+            switchTab('planning');
+            scheduleSave();
+            showToast('Loaded queued item.');
+          }
+        }
+        if (delId) {
+          batchQueue = batchQueue.filter(function (q) { return q.id !== delId; });
+          if (activeQueueId === delId) activeQueueId = null;
+          renderQueue();
+          syncEditingBanner();
+          scheduleSave();
+        }
+      });
+
+      // Print Preview modal & native print
+      byId('btnPrintPreview').addEventListener('click', function () {
+        const html = buildPrintableHtml();
+        byId('printPreviewBody').innerHTML = html;
+        byId('printMount').innerHTML = html;
+        byId('printPreviewModal').classList.remove('hidden');
+      });
+      byId('btnClosePrintPreview').addEventListener('click', function () {
+        byId('printPreviewModal').classList.add('hidden');
+      });
+      byId('btnPreviewPrint').addEventListener('click', function () {
+        byId('printMount').innerHTML = buildPrintableHtml();
+        window.print();
+      });
+      byId('btnPreviewDownloadPdf').addEventListener('click', executeWorkRequest);
+
+      window.addEventListener('beforeprint', function () {
+        byId('printMount').innerHTML = buildPrintableHtml();
+      });
+
+      // Confirmation modal
+      byId('btnConfirmCancel').addEventListener('click', closeConfirm);
+      byId('btnConfirmOk').addEventListener('click', function () {
+        const fn = pendingConfirmAction;
+        closeConfirm();
+        if (typeof fn === 'function') fn();
+      });
+
+      // Boot storage asynchronously without blocking initial UI render
+      restoreStorageAsync();
+    });
+  </script>
+</body>
+</html>
